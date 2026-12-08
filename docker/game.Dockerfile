@@ -2,7 +2,7 @@
 # Game server (Colyseus). Build context: the repository root, because it shares code with the web app.
 #   docker build -f docker/game.Dockerfile .
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /repo
 COPY server/package.json server/package-lock.json server/.npmrc ./server/
 RUN --mount=type=cache,target=/root/.npm cd server && npm ci
@@ -11,12 +11,12 @@ COPY server ./server
 # One small bundle of our own code; installed packages stay external.
 RUN cd server && npm run build
 
-FROM node:22-alpine AS prod-deps
+FROM node:26-alpine AS prod-deps
 WORKDIR /app
 COPY server/package.json server/package-lock.json server/.npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
-FROM node:22-alpine AS run
+FROM node:26-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production PORT=2567
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
