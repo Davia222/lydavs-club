@@ -100,10 +100,13 @@ jobs:
             dockerfile: docker/web.Dockerfile
             port: 3000
             health: /api/health
-            # Public values only. These are repository VARIABLES, not secrets.
+            # Public values only. These are REPOSITORY variables (Settings > Secrets and variables >
+            # Actions > Variables > "Repository variables"), not secrets, and not Environment variables.
+            # Placeholders keep pull-request builds working; the check below makes a real publish
+            # fail loudly if the variables are missing.
             build_args: |
-              NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-              NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+              NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+              NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'placeholder-key-for-ci' }}
               NEXT_PUBLIC_COPY_TONE=${{ vars.NEXT_PUBLIC_COPY_TONE || 'spicy' }}
           - name: game
             image: club-game
@@ -112,9 +115,20 @@ jobs:
             health: /health
             build_args: ""
     env:
-      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check the public build variables exist (publishing only)
+        if: env.PUBLISH == 'true' && matrix.name == 'web'
+        env:
+          SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY are empty. Add them as REPOSITORY variables (Settings > Secrets and variables > Actions > Variables). Environment-level variables are not visible to this job."
+            exit 1
+          fi
 
       - name: Lowercase the image owner (registry names must be lowercase)
         run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
