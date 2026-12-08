@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  allowedDevOrigins: ["www.lydav.com", "lydav.com"],
+  output: "standalone",
   experimental: {
     agentFeedback: true,
   },

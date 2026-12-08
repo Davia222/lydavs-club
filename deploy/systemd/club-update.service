@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull the latest club images and restart what changed
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/club-update
+TimeoutStartSec=300

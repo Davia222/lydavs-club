@@ -1,0 +1,57 @@
+# The whole production stack on one host. No ports are published: the only way in is the
+# Cloudflare tunnel (an outbound connection), so nothing listens on the internet.
+name: club
+
+services:
+  web:
+    image: ghcr.io/${GHCR_NAMESPACE:?set GHCR_NAMESPACE in .env}/club-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      GAME_SERVER_URL: ${GAME_SERVER_URL:?set GAME_SERVER_URL in .env}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    expose: ["3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 512m
+
+  game:
+    image: ghcr.io/${GHCR_NAMESPACE:?set GHCR_NAMESPACE in .env}/club-game:${GAME_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "2567"
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL in .env}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?set SUPABASE_PUBLISHABLE_KEY in .env}
+      ALLOW_DEV_AUTH: "0" # never let anyone join with a fake name in a real environment
+    expose: ["2567"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2567/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 512m
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      web:
+        condition: service_healthy
+      game:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]

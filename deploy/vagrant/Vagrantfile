@@ -1,0 +1,49 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# A VirtualBox VM that runs the club stack from the container images in GHCR.
+#   cd deploy/vagrant && cp .env.vm.example .env.vm   (fill it in; it is gitignored)
+#   vagrant up                 first time: creates and provisions
+#   vagrant provision          re-run the provisioning script
+#   vagrant ssh                log in
+#   vagrant destroy -f         throw it away
+#
+# Try another OS:  VAGRANT_BOX=generic/rocky9 vagrant up   (the script detects Ubuntu vs RHEL family)
+
+ENV_FILE = ENV.fetch("CLUB_ENV_FILE", File.join(__dir__, ".env.vm"))
+if %w[up provision reload].include?(ARGV[0]) && !File.exist?(ENV_FILE)
+  abort "Missing #{ENV_FILE}\nCopy .env.vm.example to .env.vm and fill it in (it holds secrets and is gitignored)."
+end
+
+Vagrant.configure("2") do |config|
+  # Canonical's last official Vagrant LTS box is 22.04. Use bento/ubuntu-24.04 for 24.04.
+  config.vm.box = ENV.fetch("VAGRANT_BOX", "ubuntu/jammy64")
+  config.vm.hostname = "club-stage"
+  config.vm.boot_timeout = 600
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.name = "club-stage"
+    vb.cpus = 2
+    vb.memory = 2048
+    vb.customize ["modifyvm", :id, "--uartmode1", "disconnected"] # the jammy64 box writes a console log file otherwise
+  end
+
+  # --- Networking -------------------------------------------------------------------------------
+  # Adapter 1 is NAT (added by Vagrant): the VM can reach the internet, nothing can reach the VM,
+  # except the SSH port Vagrant forwards (2222 -> 22).
+  # Adapter 2 is a host-only network: reachable from YOUR computer only, never from your Wi-Fi.
+  config.vm.network "private_network", ip: ENV.fetch("VM_IP", "192.168.56.20")
+  # The app publishes no ports (the Cloudflare tunnel connects outward). For debugging you could
+  # forward one to localhost only. host_ip makes sure it is not exposed to your Wi-Fi:
+  # config.vm.network "forwarded_port", guest: 3000, host: 3001, host_ip: "127.0.0.1"
+
+  config.vm.synced_folder ".", "/vagrant", disabled: true # no shared folders: the VM gets only what we upload
+
+  # --- Provisioning -----------------------------------------------------------------------------
+  config.vm.provision "file", source: "../compose.yml", destination: "/tmp/club-compose.yml"
+  config.vm.provision "file", source: ENV_FILE, destination: "/tmp/club.env"
+  config.vm.provision "file", source: "../scripts/update.sh", destination: "/tmp/club-update.sh"
+  config.vm.provision "file", source: "../systemd/club-update.service", destination: "/tmp/club-update.service"
+  config.vm.provision "file", source: "../systemd/club-update.timer", destination: "/tmp/club-update.timer"
+  config.vm.provision "shell", path: "../scripts/provision.sh", env: { "SRC_DIR" => "/tmp" }
+end
