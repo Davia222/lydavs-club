@@ -16,18 +16,18 @@
     "start:prod": "node dist/index.js"
   },
   "dependencies": {
-    "@colyseus/schema": "^5.0.52",
+    "@colyseus/schema": "^5.0.53",
     "@colyseus/tools": "^0.18.12",
-    "@supabase/supabase-js": "^2.0.0",
+    "@supabase/supabase-js": "^2.120.1",
     "colyseus": "^0.18.12",
     "express": "^5.2.1"
   },
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10",
     "@types/express": "^5.0.6",
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
-    "tsx": "^4.21.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.0.4"
   }
 }
